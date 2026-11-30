@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, handled_button %}
+
+{% block content %}
+<section class="intro">
+  <h1>{{ v.headline }}</h1>
+  <p class="muted">Today is {{ v.today }}. Stock counted the night of {{ v.snapshot }}.</p>
+</section>
+
+<section aria-labelledby="running-out">
+  <div class="section-head">
+    <h2 id="running-out">Running out</h2>
+    <p class="muted">Items that will not last until a new order could arrive. Most urgent first.</p>
+  </div>
+
+  {% for r in v.action %}
+  <article class="item {{ r.cls }}" data-row="{{ r.code }}">
+    <div class="item-main">
+      <h3 class="item-title">
+        <a href="{{ urls.item(r.code) }}">{{ r.description }}</a>
+        <span class="code">{{ r.code }}</span>
+        {{ badge(r.cls, r.label) }}
+      </h3>
+      <p class="sentence">{{ r.sentence }}</p>
+      {% if r.notes %}<p class="flag">{{ r.notes }}.</p>{% endif %}
+      <div class="bar" role="img" aria-label="{{ r.bar.caption }}">
+        <div class="bar-fill" style="width: {{ r.bar.fill }}%"></div>
+        <div class="bar-mark" style="left: {{ r.bar.marker }}%"></div>
+      </div>
+      <p class="bar-caption">{{ r.bar.caption }}</p>
+    </div>
+    <dl class="facts">
+      {% for label, value in r.facts %}
+      <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+      {% endfor %}
+    </dl>
+    <div class="item-actions">
+      {{ handled_button(r.code) }}
+      <a class="link" href="{{ urls.item(r.code) }}">See why</a>
+    </div>
+  </article>
+  {% else %}
+  <p class="empty">Nothing needs ordering today.</p>
+  {% endfor %}
+
+  <details class="more">
+    <summary>{{ v.ok|length }} items are fine for now</summary>
+    <table class="plain stack">
+      <thead><tr><th>Item</th><th>Vendor</th><th>Stock and POs last</th><th>New order takes</th></tr></thead>
+      <tbody>
+      {% for r in v.ok %}
+        <tr>
+          <td data-label="Item"><a href="{{ urls.item(r.code) }}">{{ r.description }}</a> <span class="code">{{ r.code }}</span></td>
+          <td data-label="Vendor">{{ r.vendor }}</td>
+          <td data-label="Stock and POs last" class="num">{{ "%.0f"|format(r.cover) }} days</td>
+          <td data-label="New order takes" class="num">{{ r.facts[1][1] }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </details>
+
+  {% if v.stale %}
+  <details class="more">
+    <summary>{{ v.stale|length }} items have not sold in 90+ days</summary>
+    <p class="muted pad">We do not suggest ordering these. If they are discontinued, set that status in BlueTide.</p>
+    <ul class="plainlist pad">
+      {% for r in v.stale %}<li><a href="{{ urls.item(r.code) }}">{{ r.description }}</a> <span class="code">{{ r.code }}</span></li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>
+
+<section aria-labelledby="stuck">
+  <div class="section-head">
+    <h2 id="stuck">Stuck with</h2>
+    <p class="muted">Stock that is expired, under 6 months from expiry, or will be before it sells. Harbor stock costs money every month.</p>
+  </div>
+
+  <table class="plain stack stuck-table">
+    <thead>
+      <tr><th>Item</th><th>Where</th><th>Quantity</th><th>Expires</th><th class="num">Value at risk</th><th>What it means</th></tr>
+    </thead>
+    <tbody>
+    {% for r in v.stuck %}
+      <tr>
+        <td data-label="Item">
+          <a href="{{ urls.item(r.code) }}">{{ r.description }}</a>
+          <div class="sub">{{ r.code }}</div><div class="sub">Lot {{ r.lot }}</div>
+        </td>
+        <td data-label="Where">{{ r.where }}{% if r.harbor %} {{ badge("harbor", "costs by the pallet") }}{% endif %}</td>
+        <td data-label="Quantity" class="num">{{ r.qty }}</td>
+        <td data-label="Expires" class="nowrap">{{ r.expires }}</td>
+        <td data-label="Value at risk" class="num strong">{{ r.value|money }}</td>
+        <td data-label="What it means">{{ badge(r.cls, r.label) }}<div class="why">{{ r.why }}</div></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr><td colspan="4">Total at risk</td><td class="num strong" data-label="Total">{{ v.stuck_total|money }}</td><td></td></tr>
+    </tfoot>
+  </table>
+</section>
+
+<section>
+  <details class="more">
+    <summary>What we left out of these numbers</summary>
+    <ul class="plainlist pad notes">
+      {% for line in v.notes %}<li>{{ line }}</li>{% endfor %}
+    </ul>
+  </details>
+</section>
+{% endblock %}

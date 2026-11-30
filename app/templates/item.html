@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, handled_button %}
+{% block title %}{{ v.description }}{% endblock %}
+
+{% block content %}
+<p class="back"><a href="{{ urls.home() }}">Back to the board</a></p>
+
+<section class="intro" data-row="{{ v.code }}">
+  <h1>{{ v.description }}</h1>
+  <p class="muted"><span class="code">{{ v.code }}</span> · {{ v.vendor }} · counted in {{ v.uom_word }} {{ badge(v.cls, v.label) }}</p>
+  <p class="lead">{{ v.sentence }}</p>
+</section>
+
+<section class="card next">
+  <h2>What to do</h2>
+  <p>{{ v.next_step }}</p>
+  <div class="handled-box">
+    {{ handled_button(v.code) }}
+    <span class="muted">Use this if you already ordered by phone and the PO is not in BlueTide yet.</span>
+  </div>
+</section>
+
+<section class="card">
+  <h2>How we got there</h2>
+  <ol class="math">
+    {% for m in v.math %}
+    <li class="{{ 'strong' if m.strong }}">
+      <span class="op" aria-hidden="true">{{ m.op }}</span>
+      <span class="what">{{ m.label }}{% if m.note %}<span class="note">{{ m.note }}</span>{% endif %}</span>
+      <span class="val">{{ m.value }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+  <div class="results">
+    {% for r in v.results %}
+    <div class="result">
+      <div class="result-val">{{ r.value }}</div>
+      <div class="result-label">{{ r.label }}</div>
+      {% if r.note %}<div class="note">{{ r.note }}</div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card">
+  <h2>Stock in the buildings</h2>
+  <table class="plain stack">
+    <thead><tr><th>Lot</th><th>Where</th><th class="num">Quantity</th><th>Expires</th><th class="num">Months left</th><th>Counted?</th></tr></thead>
+    <tbody>
+      {% for l in v.lots %}
+      <tr class="{{ '' if l.counted else 'dim' }}">
+        <td data-label="Lot">{{ l.lot }}</td>
+        <td data-label="Where">{{ l.where }}</td>
+        <td data-label="Quantity" class="num">{{ l.qty }}</td>
+        <td data-label="Expires">{{ l.expires }}</td>
+        <td data-label="Months left" class="num">{{ l.months }}</td>
+        <td data-label="Counted?">{{ l.reason }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="empty">No stock on hand.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>On order from vendors</h2>
+  {% if v.pos %}
+  <table class="plain stack">
+    <thead><tr><th>PO</th><th>Ordered</th><th>Quantity</th><th class="num">Still to arrive</th><th>Vendor said</th><th>We expect</th></tr></thead>
+    <tbody>
+      {% for p in v.pos %}
+      <tr>
+        <td data-label="PO">{{ p.po }}</td>
+        <td data-label="Ordered">{{ p.ordered }}</td>
+        <td data-label="Quantity">{{ p.qty }}</td>
+        <td data-label="Still to arrive" class="num">{{ p.still }}</td>
+        <td data-label="Vendor said" class="struck">{{ p.vendor_date }}</td>
+        <td data-label="We expect">{{ p.our_date }}{% if p.note %}<div class="flag">{{ p.note }}</div>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted pad-top">Vendor dates are not updated after the order is placed, so we estimate arrival as the order date plus the real lead time.</p>
+  {% else %}
+  <p class="empty">Nothing on order.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Booked, not shipped</h2>
+  {% if v.booked %}
+  <table class="plain stack">
+    <thead><tr><th>Order</th><th>Customer</th><th>Ships</th><th class="num">Quantity</th></tr></thead>
+    <tbody>
+      {% for b in v.booked %}
+      <tr><td data-label="Order">{{ b.order }}</td><td data-label="Customer">{{ b.customer }}</td><td data-label="Ships">{{ b.ships }}</td><td data-label="Quantity" class="num">{{ b.qty }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No open orders for this item.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>What we sold, month by month</h2>
+  <div class="chart" role="img" aria-label="Units sold per month">
+    {% for m in v.months %}
+    <div class="col {{ 'partial' if m.partial }}">
+      <span class="col-val">{{ m.value }}</span>
+      <div class="col-bar" style="height: {{ m.px }}px"></div>
+      <span class="col-label">{{ m.label }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="muted pad-top">Real sales to customers, in {{ v.uom_word }}. The grey month is still in progress.</p>
+  {% if v.excluded %}
+  <p class="pad-top"><strong>Left out of these sales:</strong>
+    {% for x in v.excluded %}{{ x.lines }} {{ x.label }} ({{ x.qty }}){{ ", " if not loop.last }}{% endfor %}.
+  </p>
+  {% endif %}
+</section>
+{% endblock %}

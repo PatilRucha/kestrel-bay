@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Monday Order Board{% endblock %} · Kestrel Bay</title>
+  <link rel="stylesheet" href="{{ urls.static('app.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="{{ urls.home() }}">Kestrel Bay</a>
+      <span class="topbar-note">Monday order board</span>
+    </div>
+  </header>
+  <main class="wrap">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="wrap foot">
+    Numbers come from the BlueTide exports. Click any item to see how its numbers were worked out.
+  </footer>
+  <script src="{{ urls.static('app.js') }}"></script>
+</body>
+</html>

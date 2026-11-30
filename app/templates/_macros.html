@@ -1,0 +1,6 @@
+{# Small reusable pieces. #}
+{% macro badge(cls, text) %}<span class="badge {{ cls }}">{{ text }}</span>{% endmacro %}
+
+{% macro handled_button(code) %}
+<button type="button" class="btn" data-handled="{{ code }}" aria-pressed="false">Mark as handled</button>
+{% endmacro %}
