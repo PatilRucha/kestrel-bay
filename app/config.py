@@ -5,6 +5,7 @@ Half of what Dana knows lives in her head (Walt said so on the call).
 This file is where that knowledge gets written down. To change a rule,
 change it here; nothing else in the code needs to move.
 """
+# Used by: cleaning.py, calc.py, presenters.py, handled.py and chat.py.
 import pandas as pd
 
 # "Today" for the whole app. The assignment says to treat Monday Nov 16, 2026
@@ -17,13 +18,14 @@ NOT_SELLABLE_LOCATIONS = {"QA-HOLD", "DAMAGED"}
 HARBOR = "HCS"  # Harbor Cold Storage: charged by the pallet, so it costs money
 
 # --- Real lead times in days (Dana's numbers, not BlueTide's) -----------
-# Vietnam: "ten to twelve weeks" -> 11 weeks (middle). BlueTide still says 8.
-# Chile: "about six weeks" (BlueTide has nothing). Canada: "about two weeks".
-# ASP (Alaska) and OCN: no new info from Dana, so we keep BlueTide's number.
-# DLC (Maine lobster): BlueTide says "2-3 wks", we take the longer end.
+# Vietnam: Dana said "ten to twelve weeks"; she confirmed to plan on 12 (Nov 30 email).
+# BlueTide still says 8. Chile: "about six weeks" (BlueTide has nothing).
+# Canada: "about two weeks".
+# ASP (Alaska) 28 and DLC (Maine lobster) 21: Dana confirmed both are about right.
+# OCN: no new info, so we keep BlueTide's number.
 # BBD (day boats): fresh, out of scope.
 LEAD_TIME_DAYS = {
-    "BXE": 77,
+    "BXE": 84,
     "AFS": 42,
     "MNP": 14,
     "ASP": 28,
@@ -46,6 +48,13 @@ GAP_TOLERANCE_DAYS = 7    # ignore stock-out gaps shorter than a week (PO dates 
 
 # --- Shelf life ---------------------------------------------------------
 # Customers won't take frozen product with less than 6 months left.
+# Dana (Nov 30): once a lot is inside 6 months she discounts or dumps it, so it does
+# NOT count as stock when deciding what to order. It still shows under "Stuck with".
 EXPIRY_LINE_MONTHS = 6
 # Harbor stock that would take longer than this to sell is flagged "slow".
 HARBOR_SLOW_DAYS = 90
+
+# --- "I've handled this" (used in Phase 4) ------------------------------
+# Dana (Nov 30): keep the mark until the PO shows up in BlueTide, or two weeks,
+# whichever comes first.
+HANDLED_DAYS = 14

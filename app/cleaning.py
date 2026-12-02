@@ -7,6 +7,7 @@ see (and trust) what was excluded.
 
 Nothing here does forecasting. That is calc.py's job.
 """
+# Used by: main.py at startup (load_clean). Tests: test_logic.py.
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -33,6 +34,7 @@ class Cleaned:
     report: list = field(default_factory=list)  # plain-English notes
 
 
+# Every column is read as text, so pandas guesses nothing. Each column is converted on purpose later.
 def _read(data_dir: Path, name: str) -> pd.DataFrame:
     return pd.read_csv(data_dir / name, dtype=str)
 
@@ -52,6 +54,7 @@ def _to_base(df, items_idx, qty_col="qty", uom_col="uom"):
 
 
 # ---------------------------------------------------------------------------
+# Tidies item codes and statuses, merges duplicate items, and marks which items are in scope.
 def clean_items(raw: pd.DataFrame, report: list) -> pd.DataFrame:
     df = raw.copy()
     df["raw_code"] = df["item_code"]
@@ -82,6 +85,7 @@ def clean_items(raw: pd.DataFrame, report: list) -> pd.DataFrame:
     return df.set_index("item_code", drop=False)
 
 
+# Puts Dana's real lead times and safety days next to BlueTide's, and notes every difference.
 def clean_vendors(raw: pd.DataFrame, report: list) -> pd.DataFrame:
     df = raw.copy()
     df["system_lead_days"] = df["lead_time_days"].map(parse_lead_time_days)
@@ -97,6 +101,7 @@ def clean_vendors(raw: pd.DataFrame, report: list) -> pd.DataFrame:
     return df.set_index("vendor_code", drop=False)
 
 
+# Keeps the latest snapshot, converts units and cost, and decides which lots count as stock.
 def clean_lots(raw: pd.DataFrame, items: pd.DataFrame, report: list) -> pd.DataFrame:
     df = raw.copy()
     df["item_code"] = clean_code(df["item_code"])
@@ -120,7 +125,10 @@ def clean_lots(raw: pd.DataFrame, items: pd.DataFrame, report: list) -> pd.DataF
     df["months_left"] = (df["expiry_date"] - config.TODAY).dt.days / 30.44
     df["in_scope"] = df["item_code"].map(items["in_scope"]).fillna(False)
 
-    # Why can't a lot be sold? (first matching reason wins)
+    # A lot is "inside 6 months" once today is past (expiry date - 6 months).
+    df["six_month_date"] = df["expiry_date"] - pd.DateOffset(months=config.EXPIRY_LINE_MONTHS)
+
+    # Why can't a lot be counted as stock? (first matching reason wins)
     def reason(r):
         if not r["in_scope"]:
             return "not an active frozen item"
@@ -128,6 +136,9 @@ def clean_lots(raw: pd.DataFrame, items: pd.DataFrame, report: list) -> pd.DataF
             return f"on {r['location']}"
         if pd.notna(r["expiry_date"]) and r["expiry_date"] <= config.TODAY:
             return "expired"
+        # Customers will not take frozen stock with under 6 months left, so it is not stock for ordering.
+        if pd.notna(r["six_month_date"]) and r["six_month_date"] <= config.TODAY:
+            return "under 6 months left"   # Dana discounts or dumps these
         return ""
 
     df["not_sellable_reason"] = df.apply(reason, axis=1)
@@ -140,10 +151,12 @@ def clean_lots(raw: pd.DataFrame, items: pd.DataFrame, report: list) -> pd.DataF
     return df
 
 
+# Keeps open PO lines only, counts the part not yet received, and estimates the real arrival.
 def clean_pos(raw: pd.DataFrame, items: pd.DataFrame, vendors: pd.DataFrame, report: list) -> pd.DataFrame:
     df = raw.copy()
     df["item_code"] = clean_code(df["item_code"])
 
+    # The PO export repeats some lines exactly. Counting them twice would double the incoming stock.
     n_dupe = int(df.duplicated().sum())
     if n_dupe:
         report.append(f"POs: removed {n_dupe} exact duplicate PO lines (would have double-counted incoming stock).")
@@ -173,6 +186,7 @@ def clean_pos(raw: pd.DataFrame, items: pd.DataFrame, vendors: pd.DataFrame, rep
     return df
 
 
+# Tags every sales line with what it really is, so only real customer demand feeds the forecast.
 def clean_sales(raw: pd.DataFrame, items: pd.DataFrame, customers: pd.DataFrame, report: list) -> pd.DataFrame:
     df = raw.copy()
     df["item_code"] = clean_code(df["item_code"])
@@ -216,6 +230,7 @@ def clean_sales(raw: pd.DataFrame, items: pd.DataFrame, customers: pd.DataFrame,
 
 
 # ---------------------------------------------------------------------------
+# Reads all the CSVs and runs every cleaning step. Called once when the server starts.
 def load_clean(data_dir: str | Path = "data/raw") -> Cleaned:
     data_dir = Path(data_dir)
     report: list = []

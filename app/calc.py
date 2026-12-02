@@ -19,6 +19,7 @@ Two questions for Dana's Monday screen:
 All quantities are in the item's own unit (cases for most, pounds for salmon sides,
 pollock blocks), already converted by cleaning.py.
 """
+# Used by: main.py (board at startup, item page per click). Tests: test_logic.py.
 import math
 
 import numpy as np
@@ -31,6 +32,7 @@ from app.cleaning import Cleaned
 # ---------------------------------------------------------------------------
 # helpers
 # ---------------------------------------------------------------------------
+# Adds up a quantity per item. An empty table gives an empty result instead of an error.
 def _sum_by_item(df: pd.DataFrame, col: str = "qty_base") -> pd.Series:
     return df.groupby("item_code")[col].sum() if len(df) else pd.Series(dtype=float)
 
@@ -62,6 +64,7 @@ def order_board(c: Cleaned, today: pd.Timestamp = config.TODAY) -> pd.DataFrame:
     held = _sum_by_item(c.lots[c.lots["in_scope"] & (c.lots["location"] == "QA-HOLD")])
     damaged = _sum_by_item(c.lots[c.lots["in_scope"] & (c.lots["location"] == "DAMAGED")])
     expired = _sum_by_item(c.lots[c.lots["in_scope"] & (c.lots["not_sellable_reason"] == "expired")])
+    under6 = _sum_by_item(c.lots[c.lots["in_scope"] & (c.lots["not_sellable_reason"] == "under 6 months left")])
     booked = _sum_by_item(c.sales[(c.sales["kind"] == "booked") & c.sales["in_scope"]])
     incoming = _sum_by_item(c.pos)
     last_sale = demand.groupby("item_code")["ship_dt"].max()
@@ -103,6 +106,8 @@ def order_board(c: Cleaned, today: pd.Timestamp = config.TODAY) -> pd.DataFrame:
         po_in_days = None
         if code in first_arrival.index:
             po_in_days = max(0, (first_arrival[code] - today).days)
+        # Why "PO too late" exists: SHR-1620 looks fine on totals (stock + PO), but the stock
+        # runs dry weeks before its PO lands. Totals alone would hide that empty stretch.
         gap_days = (po_in_days - cover_now) if (po_in_days is not None and rate > 0) else 0
         gap = gap_days > config.GAP_TOLERANCE_DAYS
 
@@ -138,6 +143,7 @@ def order_board(c: Cleaned, today: pd.Timestamp = config.TODAY) -> pd.DataFrame:
                 "on_hold": float(held.get(code, 0.0)),
                 "damaged": float(damaged.get(code, 0.0)),
                 "expired": float(expired.get(code, 0.0)),
+                "under_6mo": float(under6.get(code, 0.0)),
                 # demand
                 "recent_rate": recent,
                 "last_year_rate": last_year,
@@ -183,7 +189,8 @@ def stuck_lots(c: Cleaned, board: pd.DataFrame, today: pd.Timestamp = config.TOD
       SLOW AT HARBOR   at Harbor (costs money by the pallet) and would take > 90 days to sell
 
     "Will it sell in time?" assumes the oldest lots sell first (first-expiry-first-out)
-    and that booked orders go out first.
+    and that booked orders go out first. Lots already inside 6 months are NOT in that
+    queue: Dana discounts or dumps them, so they do not count toward future sales.
     """
     lots = c.lots[c.lots["in_scope"] & ~c.lots["location"].isin(config.NOT_SELLABLE_LOCATIONS)]
     rows = []
@@ -191,31 +198,35 @@ def stuck_lots(c: Cleaned, board: pd.DataFrame, today: pd.Timestamp = config.TOD
         rate = float(board.loc[code, "recent_rate"]) if code in board.index else 0.0
         booked = float(board.loc[code, "booked"]) if code in board.index else 0.0
 
-        # expired lots first (stuck, cannot be sold), then live lots oldest-expiry first
+        # Three groups: expired, inside the 6-month line (discount or dump), and the rest.
         expired = g[g["expiry_date"] <= today]
         live = g[g["expiry_date"] > today].sort_values("expiry_date")
-        ahead = booked + live["qty_base"].cumsum()   # units that must sell before this lot is gone
+        line_of = live["expiry_date"] - pd.DateOffset(months=config.EXPIRY_LINE_MONTHS)
+        inside = live[line_of <= today]
+        counted = live[line_of > today]          # still full-price stock: this is the sell-down queue
+        ahead = booked + counted["qty_base"].cumsum()   # units that must sell before this lot is gone
 
         for _, r in expired.iterrows():
             rows.append(_stuck_row(r, "EXPIRED", r["qty_base"], None, None, r["qty_base"], board))
 
-        for (_, r), cum_end in zip(live.iterrows(), ahead):
+        for _, r in inside.iterrows():
+            line = r["expiry_date"] - pd.DateOffset(months=config.EXPIRY_LINE_MONTHS)
+            rows.append(_stuck_row(r, "INSIDE 6 MO", r["qty_base"], line, None, r["qty_base"], board))
+
+        for (_, r), cum_end in zip(counted.iterrows(), ahead):
             line = r["expiry_date"] - pd.DateOffset(months=config.EXPIRY_LINE_MONTHS)
             days_to_line = (line - today).days
             sell_out_days = cum_end / rate if rate > 0 else math.inf
             sell_out = today + pd.Timedelta(days=sell_out_days) if np.isfinite(sell_out_days) else pd.NaT
 
-            if days_to_line <= 0:
-                status, at_risk = "INSIDE 6 MO", r["qty_base"]
+            # units of this lot still unsold on the day it crosses the line
+            left = min(max(cum_end - rate * days_to_line, 0.0), r["qty_base"])
+            if left > 0:
+                status, at_risk = "WILL HIT 6 MO", left
+            elif r["location"] == config.HARBOR and sell_out_days > config.HARBOR_SLOW_DAYS:
+                status, at_risk = "SLOW AT HARBOR", r["qty_base"]
             else:
-                # units of this lot still unsold on the day it crosses the line
-                left = min(max(cum_end - rate * days_to_line, 0.0), r["qty_base"])
-                if left > 0:
-                    status, at_risk = "WILL HIT 6 MO", left
-                elif r["location"] == config.HARBOR and sell_out_days > config.HARBOR_SLOW_DAYS:
-                    status, at_risk = "SLOW AT HARBOR", r["qty_base"]
-                else:
-                    continue
+                continue
             # units of this lot still unsold on its actual expiry date (a real write-off)
             days_to_exp = (r["expiry_date"] - today).days
             unsold = min(max(cum_end - rate * days_to_exp, 0.0), r["qty_base"])
@@ -231,6 +242,7 @@ def stuck_lots(c: Cleaned, board: pd.DataFrame, today: pd.Timestamp = config.TOD
     return out.sort_values(["_o", "at_risk_value"], ascending=[True, False]).drop(columns="_o").reset_index(drop=True)
 
 
+# One row of the stuck table. Dollars at risk = units at risk x cost per unit.
 def _stuck_row(r, status, at_risk, line, sell_out, unsold_at_expiry, board) -> dict:
     cost = r["cost_base"] if pd.notna(r["cost_base"]) else 0.0
     return {
@@ -280,21 +292,5 @@ def explain_item(c: Cleaned, board: pd.DataFrame, code: str, today: pd.Timestamp
         "booked_orders": booked,
         "excluded_demand": removed,   # transfers, samples, returns, cancelled, cruise
         "monthly_demand": monthly,
-        "sentence": _plain_english(row),
     }
 
-
-def _plain_english(r: dict) -> str:
-    u = r["uom"].lower()
-    if r["status"] == "NO RECENT SALES":
-        return f"Nothing has really sold in over {config.STALE_DAYS} days, so we do not suggest ordering. Is this item discontinued?"
-    if r["status"] == "PO TOO LATE":
-        return (
-            f"Stock runs out in {r['cover_now_days']:.0f} days but the open PO is not due for about "
-            f"{r['next_po_in_days']:.0f} days, a gap of about {r['gap_days']:.0f} days. A new order would arrive even later."
-        )
-    need = f"{r['lead_days']:.0f} days lead time + {r['safety_days']:.0f} days safety = {r['need_days']:.0f} days"
-    return (
-        f"Stock on hand plus open POs covers {r['cover_with_po_days']:.0f} days at {r['rate']:.1f} {u}/day "
-        f"({r['rate_basis']}). A new order needs {need}. Status: {r['status']}."
-    )

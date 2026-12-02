@@ -4,6 +4,7 @@ parsing.py - small functions that turn messy BlueTide text into clean values.
 Each function does ONE thing and has no side effects, so each is easy to test
 (we do that in Phase 5).
 """
+# Used by: cleaning.py. Tests: test_parsing.py.
 import re
 
 import numpy as np

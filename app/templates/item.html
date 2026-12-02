@@ -1,3 +1,4 @@
+{# item.html - the "why" page for one item ("/item/<code>"). Data comes from presenters.item_view. #}
 {% extends "base.html" %}
 {% from "_macros.html" import badge, handled_button %}
 {% block title %}{{ v.description }}{% endblock %}
@@ -5,21 +6,23 @@
 {% block content %}
 <p class="back"><a href="{{ urls.home() }}">Back to the board</a></p>
 
-<section class="intro" data-row="{{ v.code }}">
+<section class="intro">
   <h1>{{ v.description }}</h1>
   <p class="muted"><span class="code">{{ v.code }}</span> · {{ v.vendor }} · counted in {{ v.uom_word }} {{ badge(v.cls, v.label) }}</p>
   <p class="lead">{{ v.sentence }}</p>
 </section>
 
+{# what to do, and the handled button #}
 <section class="card next">
   <h2>What to do</h2>
   <p>{{ v.next_step }}</p>
   <div class="handled-box">
-    {{ handled_button(v.code) }}
+    {{ handled_button(v.code, v.handled) }}
     <span class="muted">Use this if you already ordered by phone and the PO is not in BlueTide yet.</span>
   </div>
 </section>
 
+{# the sum, step by step, then the three results #}
 <section class="card">
   <h2>How we got there</h2>
   <ol class="math">
@@ -42,6 +45,7 @@
   </div>
 </section>
 
+{# every lot, with the reason if it is not counted #}
 <section class="card">
   <h2>Stock in the buildings</h2>
   <table class="plain stack">
@@ -63,6 +67,7 @@
   </table>
 </section>
 
+{# open POs: the vendor's date crossed out, our estimate beside it #}
 <section class="card">
   <h2>On order from vendors</h2>
   {% if v.pos %}
@@ -87,6 +92,7 @@
   {% endif %}
 </section>
 
+{# open customer orders, already promised #}
 <section class="card">
   <h2>Booked, not shipped</h2>
   {% if v.booked %}
@@ -103,6 +109,7 @@
   {% endif %}
 </section>
 
+{# monthly sales chart #}
 <section class="card">
   <h2>What we sold, month by month</h2>
   <div class="chart" role="img" aria-label="Units sold per month">
@@ -114,7 +121,8 @@
     </div>
     {% endfor %}
   </div>
-  <p class="muted pad-top">Real sales to customers, in {{ v.uom_word }}. The grey month is still in progress.</p>
+  <p class="muted pad-top">{{ v.chart_note }}</p>
+  <p class="muted pad-top">Real sales to customers, in {{ v.uom_word }}. The faded month is still in progress.</p>
   {% if v.excluded %}
   <p class="pad-top"><strong>Left out of these sales:</strong>
     {% for x in v.excluded %}{{ x.lines }} {{ x.label }} ({{ x.qty }}){{ ", " if not loop.last }}{% endfor %}.

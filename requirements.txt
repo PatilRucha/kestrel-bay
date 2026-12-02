@@ -1,7 +1,8 @@
 fastapi
 uvicorn
 jinja2
-sqlalchemy
 pandas
 pytest
 httpx
+openai
+python-dotenv

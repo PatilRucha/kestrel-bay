@@ -1,10 +1,17 @@
+{# board.html - the Monday order board ("/"). Data comes from presenters.board_view. #}
 {% extends "base.html" %}
 {% from "_macros.html" import badge, handled_button %}
 
 {% block content %}
+{# headline and the List / Chart switch #}
 <section class="intro">
   <h1>{{ v.headline }}</h1>
   <p class="muted">Today is {{ v.today }}. Stock counted the night of {{ v.snapshot }}.</p>
+  {# Both views are always in the page; CSS shows one, based on data-view on <html>. #}
+  <div class="view-toggle" role="group" aria-label="Show as">
+    <button type="button" data-view-btn="list" aria-pressed="true">List</button>
+    <button type="button" data-view-btn="chart" aria-pressed="false">Chart</button>
+  </div>
 </section>
 
 <section aria-labelledby="running-out">
@@ -13,8 +20,10 @@
     <p class="muted">Items that will not last until a new order could arrive. Most urgent first.</p>
   </div>
 
+  {# list view: one card per item that needs action #}
+  <div class="list-view">
   {% for r in v.action %}
-  <article class="item {{ r.cls }}" data-row="{{ r.code }}">
+  <article class="item {{ r.cls }} {{ 'is-handled' if r.handled }}" data-row="{{ r.code }}">
     <div class="item-main">
       <h3 class="item-title">
         <a href="{{ urls.item(r.code) }}">{{ r.description }}</a>
@@ -35,7 +44,7 @@
       {% endfor %}
     </dl>
     <div class="item-actions">
-      {{ handled_button(r.code) }}
+      {{ handled_button(r.code, r.handled) }}
       <a class="link" href="{{ urls.item(r.code) }}">See why</a>
     </div>
   </article>
@@ -43,6 +52,7 @@
   <p class="empty">Nothing needs ordering today.</p>
   {% endfor %}
 
+  {# items that are fine for now, folded away #}
   <details class="more">
     <summary>{{ v.ok|length }} items are fine for now</summary>
     <table class="plain stack">
@@ -60,6 +70,7 @@
     </table>
   </details>
 
+  {# items with no real sale in 90+ days #}
   {% if v.stale %}
   <details class="more">
     <summary>{{ v.stale|length }} items have not sold in 90+ days</summary>
@@ -69,14 +80,37 @@
     </ul>
   </details>
   {% endif %}
+  </div>
+
+  {# chart view: one bar per item, days of cover against the order time #}
+  <div class="chart-view">
+    <ul class="hbars">
+      {% for r in v.action + v.ok %}
+      <li class="{{ 'is-handled' if r.handled }}" data-row="{{ r.code }}">
+        <a class="hbar {{ r.cls }}" href="{{ urls.item(r.code) }}" title="{{ r.chart.tip }}">
+          <span class="hbar-name">{{ r.description }}<span class="hbar-sub">{{ r.code }}</span></span>
+          <span class="hbar-track">
+            <span class="hbar-fill" style="width: {{ r.chart.fill }}%"></span>
+            <span class="hbar-mark" style="left: {{ r.chart.marker }}%"></span>
+          </span>
+          <span class="hbar-num">{{ "%.0f"|format(r.cover) }} days</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="muted chart-key">Bar: how many days stock plus open POs last (scale 0 to 130+ days). Line: how many days a new order takes to arrive. Items with no recent sales are left out.</p>
+  </div>
 </section>
 
+{# Stuck with: lots that are expired, near the 6-month line, or slow at Harbor #}
 <section aria-labelledby="stuck">
   <div class="section-head">
     <h2 id="stuck">Stuck with</h2>
     <p class="muted">Stock that is expired, under 6 months from expiry, or will be before it sells. Harbor stock costs money every month.</p>
   </div>
 
+  {# list view: the stuck table #}
+  <div class="list-view">
   <table class="plain stack stuck-table">
     <thead>
       <tr><th>Item</th><th>Where</th><th>Quantity</th><th>Expires</th><th class="num">Value at risk</th><th>What it means</th></tr>
@@ -100,8 +134,26 @@
       <tr><td colspan="4">Total at risk</td><td class="num strong" data-label="Total">{{ v.stuck_total|money }}</td><td></td></tr>
     </tfoot>
   </table>
+  </div>
+
+  {# chart view: one bar per lot, biggest dollars first #}
+  <div class="chart-view">
+    <ul class="hbars">
+      {% for r in v.stuck_chart %}
+      <li>
+        <a class="hbar {{ r.cls }}" href="{{ urls.item(r.code) }}" title="{{ r.label }}. {{ r.why }}">
+          <span class="hbar-name">{{ r.description }}<span class="hbar-sub">{{ r.code }} · Lot {{ r.lot }}{% if r.harbor %} {{ badge("harbor", "Harbor") }}{% endif %}</span></span>
+          <span class="hbar-track"><span class="hbar-fill" style="width: {{ r.pct }}%"></span></span>
+          <span class="hbar-num">{{ r.value|money }}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="muted chart-key">One bar per lot, biggest dollars at risk first. Red: expired or under 6 months. Amber: will go under 6 months, or slow at Harbor. Total at risk: {{ v.stuck_total|money }}.</p>
+  </div>
 </section>
 
+{# the cleaning report: what was left out of the numbers, and why #}
 <section>
   <details class="more">
     <summary>What we left out of these numbers</summary>

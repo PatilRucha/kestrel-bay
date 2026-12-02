@@ -1,6 +1,6 @@
 {# Small reusable pieces. #}
 {% macro badge(cls, text) %}<span class="badge {{ cls }}">{{ text }}</span>{% endmacro %}
 
-{% macro handled_button(code) %}
-<button type="button" class="btn" data-handled="{{ code }}" aria-pressed="false">Mark as handled</button>
+{% macro handled_button(code, on=false) %}
+<button type="button" class="btn" data-handled="{{ code }}" aria-pressed="{{ 'true' if on else 'false' }}">{{ 'Handled (undo)' if on else 'Mark as handled' }}</button>
 {% endmacro %}
