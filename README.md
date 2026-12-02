@@ -7,7 +7,7 @@ A small web app for Dana, VP Purchasing at Kestrel Bay Seafood. One screen answe
 
 She can click any item to see how its numbers were worked out, and mark an item as "handled". The app treats Monday, Nov 16, 2026 as today.
 
-**Live app:** (add your link here)
+**Live app:** https://kestrel-bay.onrender.com/
 
 ## What I built and why
 
